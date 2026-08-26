@@ -18,6 +18,7 @@ const { requireAuth, checkIPAllowlist } = require('./middleware/auth');
 
 const app = express();
 app.disable('x-powered-by');
+app.set('trust proxy', 1);
 
 // ── IP Allowlist ──────────────────────────────────────────────────────────────
 app.use(checkIPAllowlist);
