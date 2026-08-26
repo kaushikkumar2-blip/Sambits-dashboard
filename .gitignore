@@ -1,0 +1,11 @@
+node_modules/
+uploads/
+data/
+.env
+audit.log
+admin-qr.png
+user-qr.png
+setup-totp.js
+test-totp.js
+*.enc
+*.db

@@ -1,0 +1,248 @@
+<!-- FILE: public/login/index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login — EDA Dashboard</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: linear-gradient(135deg, #1f4e78 0%, #667eea 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .box {
+      background: white;
+      padding: 45px 40px;
+      border-radius: 14px;
+      width: 380px;
+      box-shadow: 0 25px 60px rgba(0,0,0,0.3);
+    }
+
+    .logo {
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    .logo h2 {
+      color: #1f4e78;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .logo p {
+      color: #888;
+      font-size: 13px;
+      margin-top: 5px;
+    }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      color: #444;
+      margin-bottom: 6px;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px 15px;
+      border: 1px solid #dee2e6;
+      border-radius: 7px;
+      font-size: 14px;
+      margin-bottom: 18px;
+      transition: border 0.2s;
+      outline: none;
+    }
+
+    input:focus {
+      border-color: #667eea;
+      box-shadow: 0 0 0 3px rgba(102,126,234,0.15);
+    }
+
+    button {
+      width: 100%;
+      padding: 13px;
+      background: linear-gradient(135deg, #1f4e78, #667eea);
+      color: white;
+      border: none;
+      border-radius: 7px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .error {
+      color: #c62828;
+      background: #ffebee;
+      padding: 10px 14px;
+      border-radius: 7px;
+      margin-bottom: 18px;
+      font-size: 13px;
+      display: none;
+    }
+
+    .step-label {
+      font-size: 12px;
+      color: #888;
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .otp-hint {
+      font-size: 12px;
+      color: #666;
+      text-align: center;
+      margin-bottom: 18px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+<div class="box">
+
+  <div class="logo">
+    <h2>📊 EDA Dashboard</h2>
+    <p>Secure Management Portal</p>
+    <div id="sessionMsg" style="display:none; background:#fff3cd; color:#856404; padding:10px 14px; border-radius:7px; margin-top:15px; font-size:13px; text-align:center;"></div>
+  </div>
+   
+  <div class="error" id="errMsg"></div>
+
+  <!-- Step 1: Username + Password -->
+  <div id="step1">
+    <div class="step-label">Step 1 of 2 — Credentials</div>
+    <label>Work Email</label>
+    <input type="email" id="email" placeholder="you@company.com" autocomplete="email" />
+    <label>Password</label>
+    <input type="password" id="password" placeholder="Enter password" autocomplete="current-password" />
+    <!-- <button id="btnLogin" onclick="submitLogin()">Continue →</button> -->
+     <button id="btnLogin">Continue →</button>
+  </div>
+
+  <!-- Step 2: OTP -->
+  <div id="step2" style="display:none;">
+    <div class="step-label">Step 2 of 2 — Two-Factor Authentication</div>
+    <div class="otp-hint">
+      Open <strong>Google Authenticator</strong> and enter<br>the 6-digit code for <strong>EDA Dashboard</strong>
+    </div>
+    <label>6-Digit Code</label>
+    <input type="text" id="otpCode" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
+    <!-- <button id="btnOtp" onclick="submitOTP()">Verify & Login</button> -->
+     <button id="btnOtp">Verify & Login</button>
+  </div>
+
+  <div style="text-align:center;margin-top:20px;font-size:13px;color:#666;">No account? <a href="/register" style="color:#667eea;text-decoration:none;font-weight:600;">Request access</a></div>
+</div>
+
+<script nonce="NONCE_PLACEHOLDER">
+  // Show session expiry or logout message (from sessionStorage or URL param)
+  const urlMsg    = new URLSearchParams(window.location.search).get('msg');
+  const ssMsg     = sessionStorage.getItem('loginMessage');
+  const msgToShow = urlMsg || ssMsg;
+  if (msgToShow) {
+    const msgEl = document.getElementById('sessionMsg');
+    if (msgEl) { msgEl.textContent = decodeURIComponent(msgToShow); msgEl.style.display = 'block'; }
+    sessionStorage.removeItem('loginMessage');
+    if (urlMsg) history.replaceState({}, '', '/login');
+  }
+  
+  
+  function showError(msg) {
+    const el = document.getElementById('errMsg');
+    el.textContent = msg;
+    el.style.display = 'block';
+  }
+
+  function hideError() {
+    document.getElementById('errMsg').style.display = 'none';
+  }
+
+  async function submitLogin() {
+    hideError();
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const btn      = document.getElementById('btnLogin');
+
+    if (!email || !password) { showError('Please enter your email and password.'); return; }
+
+    btn.disabled    = true;
+    btn.textContent = 'Checking...';
+
+    try {
+      const res  = await fetch('/api/auth/login', {
+        method:      'POST',
+        headers:     { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body:        JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+
+      if (!res.ok) { showError(data.error || 'Login failed.'); return; }
+
+      if (data.step === '2fa') {
+        document.getElementById('step1').style.display = 'none';
+        document.getElementById('step2').style.display = 'block';
+        document.getElementById('otpCode').focus();
+      }
+    } catch {
+      showError('Connection error. Please try again.');
+    } finally {
+      btn.disabled    = false;
+      btn.textContent = 'Continue →';
+    }
+  }
+
+  async function submitOTP() {
+    hideError();
+    const token = document.getElementById('otpCode').value.trim();
+    const btn   = document.getElementById('btnOtp');
+
+    if (token.length !== 6) { showError('Please enter the 6-digit code.'); return; }
+
+    btn.disabled    = true;
+    btn.textContent = 'Verifying...';
+
+    try {
+      const res  = await fetch('/api/auth/verify-2fa', {
+        method:      'POST',
+        headers:     { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body:        JSON.stringify({ token })
+      });
+      const data = await res.json();
+
+      if (!res.ok) { showError(data.error || '2FA failed. Try again.'); return; }
+
+      window.location.href = '/dashboard';
+    } catch {
+      showError('Connection error. Please try again.');
+    } finally {
+      btn.disabled    = false;
+      btn.textContent = 'Verify & Login';
+    }
+  }
+
+  // Enter key support
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (document.getElementById('step1').style.display !== 'none') submitLogin();
+    else submitOTP();
+  });
+
+  document.getElementById('btnLogin').addEventListener('click', submitLogin);
+  document.getElementById('btnOtp').addEventListener('click', submitOTP);
+
+</script>
+</body>
+</html>

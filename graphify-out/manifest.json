@@ -1,0 +1,42 @@
+{
+  "database.js": {
+    "mtime": 1787728642.88679,
+    "ast_hash": "cabf8806a9a58ba091b94442b87f4473",
+    "semantic_hash": "cabf8806a9a58ba091b94442b87f4473"
+  },
+  "middleware/auth.js": {
+    "mtime": 1787728643.3685224,
+    "ast_hash": "909b820547158d1dc7b6f893982592f6",
+    "semantic_hash": "909b820547158d1dc7b6f893982592f6"
+  },
+  "package.json": {
+    "mtime": 1787728642.8413177,
+    "ast_hash": "87f03c282b05be8dd4a514c6c73b32e3",
+    "semantic_hash": "87f03c282b05be8dd4a514c6c73b32e3"
+  },
+  "patch.py": {
+    "mtime": 1787728642.9548094,
+    "ast_hash": "10b66deeb45d59502687b8c025cfaebe",
+    "semantic_hash": "10b66deeb45d59502687b8c025cfaebe"
+  },
+  "routes/auth.js": {
+    "mtime": 1787728643.2529607,
+    "ast_hash": "512c48a07ce04861b65e8ca1562c196f",
+    "semantic_hash": "512c48a07ce04861b65e8ca1562c196f"
+  },
+  "routes/files.js": {
+    "mtime": 1787728643.3003151,
+    "ast_hash": "6cf1c963868f7f570ce8ded3df402faf",
+    "semantic_hash": "6cf1c963868f7f570ce8ded3df402faf"
+  },
+  "routes/users.js": {
+    "mtime": 1787728643.3323312,
+    "ast_hash": "aaeb875833b6a4f403edda99ce7a3320",
+    "semantic_hash": "aaeb875833b6a4f403edda99ce7a3320"
+  },
+  "server.js": {
+    "mtime": 1787728642.9919307,
+    "ast_hash": "e8bc5e0a0fe6e603a7e35127ca964284",
+    "semantic_hash": "e8bc5e0a0fe6e603a7e35127ca964284"
+  }
+}

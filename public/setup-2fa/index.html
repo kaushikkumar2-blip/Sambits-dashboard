@@ -1,0 +1,128 @@
+<!-- FILE: public/setup-2fa/index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Setup 2FA — EDA Dashboard</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'Segoe UI',sans-serif; background:linear-gradient(135deg,#1f4e78 0%,#667eea 100%); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+    .box { background:white; padding:45px 40px; border-radius:14px; width:420px; box-shadow:0 25px 60px rgba(0,0,0,0.3); }
+    .logo { text-align:center; margin-bottom:30px; }
+    .logo h2 { color:#1f4e78; font-size:22px; font-weight:700; }
+    .logo p { color:#888; font-size:13px; margin-top:5px; }
+    label { display:block; font-size:13px; font-weight:600; color:#444; margin-bottom:6px; }
+    input { width:100%; padding:12px 15px; border:1px solid #dee2e6; border-radius:7px; font-size:14px; margin-bottom:18px; outline:none; transition:border 0.2s; }
+    input:focus { border-color:#667eea; box-shadow:0 0 0 3px rgba(102,126,234,0.15); }
+    button { width:100%; padding:13px; background:linear-gradient(135deg,#1f4e78,#667eea); color:white; border:none; border-radius:7px; font-size:15px; font-weight:600; cursor:pointer; transition:opacity 0.2s; }
+    button:hover { opacity:0.9; }
+    button:disabled { opacity:0.6; cursor:not-allowed; }
+    .error   { color:#c62828; background:#ffebee; padding:10px 14px; border-radius:7px; margin-bottom:18px; font-size:13px; display:none; }
+    .success { color:#1b5e20; background:#e8f5e9; padding:15px; border-radius:7px; margin-bottom:18px; font-size:13px; display:none; text-align:center; }
+    .info    { background:#e3f2fd; color:#1565c0; padding:12px 14px; border-radius:7px; margin-bottom:18px; font-size:13px; line-height:1.6; }
+    .step    { font-size:12px; color:#888; margin-bottom:20px; text-align:center; }
+    .login-link { text-align:center; margin-top:20px; font-size:13px; color:#666; }
+    .login-link a { color:#667eea; text-decoration:none; font-weight:600; }
+  </style>
+</head>
+<body>
+<div class="box">
+  <div class="logo">
+    <h2>📊 EDA Dashboard</h2>
+    <p>Two-Factor Authentication Setup</p>
+  </div>
+
+  <div class="error"   id="errMsg"></div>
+  <div class="success" id="successMsg"></div>
+
+  <div id="setupForm">
+    <div class="info">
+      Your admin has approved your account and shared a <strong>QR code</strong> with you via Teams/Slack.<br><br>
+      1. Open <strong>Google Authenticator</strong> or <strong>Authy</strong><br>
+      2. Scan the QR code your admin sent<br>
+      3. Enter your credentials and the 6-digit code below to complete setup
+    </div>
+
+    <div class="step">Complete 2FA Setup</div>
+
+    <label>Work Email</label>
+    <input type="email" id="email" placeholder="you@company.com" autocomplete="email" />
+
+    <label>Password</label>
+    <input type="password" id="password" placeholder="Your password" autocomplete="current-password" />
+
+    <label>6-Digit Code from Authenticator</label>
+    <input type="text" id="otpCode" placeholder="000000" maxlength="6" inputmode="numeric" autocomplete="one-time-code" />
+
+    <button id="btnSetup">Complete Setup →</button>
+  </div>
+
+  <div class="login-link">Already set up? <a href="/login">Login here</a></div>
+</div>
+
+<script nonce="NONCE_PLACEHOLDER">
+  document.getElementById('btnSetup').addEventListener('click', completeSetup);
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter') completeSetup();
+  });
+
+  async function completeSetup() {
+    const email    = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const token    = document.getElementById('otpCode').value.trim();
+    const btn      = document.getElementById('btnSetup');
+    const errEl    = document.getElementById('errMsg');
+
+    errEl.style.display = 'none';
+
+    if (!email || !password || !token) {
+      errEl.textContent = 'All fields are required.';
+      errEl.style.display = 'block';
+      return;
+    }
+    if (token.length !== 6) {
+      errEl.textContent = 'Please enter the 6-digit code.';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    btn.disabled    = true;
+    btn.textContent = 'Verifying...';
+
+    try {
+      const res  = await fetch('/api/users/setup-2fa', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ email, password, token })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        errEl.textContent = data.error || 'Setup failed.';
+        errEl.style.display = 'block';
+        return;
+      }
+
+      document.getElementById('setupForm').style.display = 'none';
+      const successEl = document.getElementById('successMsg');
+      successEl.innerHTML = `
+        ✅ <strong>2FA Setup Complete!</strong><br><br>
+        Your account is ready. You can now log in with your<br>
+        email, password, and Google Authenticator code.<br><br>
+        <a href="/login" style="color:#1b5e20;font-weight:600;">Go to Login →</a>
+      `;
+      successEl.style.display = 'block';
+
+    } catch(e) {
+      errEl.textContent = 'Connection error. Please try again.';
+      errEl.style.display = 'block';
+    } finally {
+      btn.disabled    = false;
+      btn.textContent = 'Complete Setup →';
+    }
+  }
+</script>
+</body>
+</html>

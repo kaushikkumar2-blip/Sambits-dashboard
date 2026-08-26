@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: eda-hosting
+    runtime: node
+    plan: starter
+    region: singapore
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: ALLOWED_ORIGIN
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: FILE_ENCRYPTION_KEY
+        sync: false
+      - key: ADMIN_NAME
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_TOTP_SECRET
+        sync: false
+      - key: APP_NAME
+        sync: false
+      - key: STORAGE_WARN_MB
+        value: 400
+      - key: STORAGE_BLOCK_MB
+        value: 550
+      - key: STORAGE_HARD_BLOCK_MB
+        value: 650
+      - key: MAX_FILE_SIZE_MB
+        value: 100
+      - key: MAX_FILES_PER_USER
+        value: 4
+      - key: IP_ALLOWLIST
+        sync: false
+      - key: DATABASE_URL
+        sync: false

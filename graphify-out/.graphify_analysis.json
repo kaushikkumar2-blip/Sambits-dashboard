@@ -1,0 +1,262 @@
+{
+  "communities": {
+    "0": [
+      "routes_files",
+      "routes_files_compressbuffer",
+      "routes_files_crypto",
+      "routes_files_dbget_dball_dbrun_auditlog",
+      "routes_files_decompressbuffer",
+      "routes_files_decryptbuffer",
+      "routes_files_encryptbuffer",
+      "routes_files_express",
+      "routes_files_fs",
+      "routes_files_getstoragestatus",
+      "routes_files_getuserkey",
+      "routes_files_max_file_mb",
+      "routes_files_max_files_user",
+      "routes_files_multer",
+      "routes_files_path",
+      "routes_files_requireauth_requireadmin",
+      "routes_files_router",
+      "routes_files_upload",
+      "routes_files_upload_dir",
+      "routes_files_zlib"
+    ],
+    "1": [
+      "middleware_auth",
+      "middleware_auth_checkipallowlist",
+      "middleware_auth_clearuploadedfiles",
+      "middleware_auth_fs",
+      "middleware_auth_getclientip",
+      "middleware_auth_jwt",
+      "middleware_auth_path",
+      "middleware_auth_requireadmin",
+      "middleware_auth_requireauth",
+      "routes_users",
+      "routes_users_bcrypt",
+      "routes_users_dbget_dball_dbrun_encrypttotp_decrypttotp_auditlog",
+      "routes_users_express",
+      "routes_users_getipintelligence",
+      "routes_users_qrcode",
+      "routes_users_requireauth_requireadmin_getclientip",
+      "routes_users_router",
+      "routes_users_speakeasy"
+    ],
+    "2": [
+      "server",
+      "server_app",
+      "server_authroutes",
+      "server_botpaths",
+      "server_cookieparser",
+      "server_cors",
+      "server_crypto",
+      "server_express",
+      "server_fileroutes",
+      "server_fs",
+      "server_helmet",
+      "server_initdb_dbget_dbrun",
+      "server_loginlimiter",
+      "server_path",
+      "server_ratelimit",
+      "server_requireauth_checkipallowlist",
+      "server_session",
+      "server_userroutes"
+    ],
+    "3": [
+      "database",
+      "database_auditlog",
+      "database_converttopg",
+      "database_crypto",
+      "database_dball",
+      "database_dbget",
+      "database_dbrun",
+      "database_decrypttotp",
+      "database_encrypttotp",
+      "database_initdb",
+      "database_pool",
+      "database_pool_neonconfig",
+      "database_ws"
+    ],
+    "4": [
+      "package",
+      "package_author",
+      "package_description",
+      "package_keywords",
+      "package_license",
+      "package_main",
+      "package_name",
+      "package_scripts",
+      "package_scripts_test",
+      "package_type",
+      "package_version"
+    ],
+    "5": [
+      "routes_auth",
+      "routes_auth_bcrypt",
+      "routes_auth_blockedips",
+      "routes_auth_dbget_dbrun_decrypttotp_auditlog",
+      "routes_auth_express",
+      "routes_auth_getclientip_clearuploadedfiles",
+      "routes_auth_jwt",
+      "routes_auth_loginattempts",
+      "routes_auth_router",
+      "routes_auth_speakeasy",
+      "routes_auth_trackfail"
+    ],
+    "6": [
+      "dotenv",
+      "package_dependencies",
+      "package_dependencies_dotenv",
+      "package_dependencies_pg",
+      "pg"
+    ],
+    "7": [
+      "patch",
+      "patch_patch_database",
+      "patch_patch_routes_files",
+      "patch_update_dashboard"
+    ],
+    "8": [
+      "bcryptjs",
+      "package_dependencies_bcryptjs"
+    ],
+    "9": [
+      "cookie_parser",
+      "package_dependencies_cookie_parser"
+    ],
+    "10": [
+      "cors",
+      "package_dependencies_cors"
+    ],
+    "11": [
+      "crypto",
+      "package_dependencies_crypto"
+    ],
+    "12": [
+      "express",
+      "package_dependencies_express"
+    ],
+    "13": [
+      "express_rate_limit",
+      "package_dependencies_express_rate_limit"
+    ],
+    "14": [
+      "express_session",
+      "package_dependencies_express_session"
+    ],
+    "15": [
+      "helmet",
+      "package_dependencies_helmet"
+    ],
+    "16": [
+      "jsonwebtoken",
+      "package_dependencies_jsonwebtoken"
+    ],
+    "17": [
+      "multer",
+      "package_dependencies_multer"
+    ],
+    "18": [
+      "neondatabase_serverless",
+      "package_dependencies_neondatabase_serverless"
+    ],
+    "19": [
+      "node_fetch",
+      "package_dependencies_node_fetch"
+    ],
+    "20": [
+      "package_dependencies_qrcode",
+      "qrcode"
+    ],
+    "21": [
+      "package_dependencies_speakeasy",
+      "speakeasy"
+    ],
+    "22": [
+      "package_dependencies_ws",
+      "ws"
+    ]
+  },
+  "cohesion": {
+    "0": 0.11052631578947368,
+    "1": 0.1503267973856209,
+    "2": 0.1111111111111111,
+    "3": 0.2692307692307692,
+    "4": 0.18181818181818182,
+    "5": 0.18181818181818182,
+    "6": 0.4,
+    "7": 0.5,
+    "8": 1.0,
+    "9": 1.0,
+    "10": 1.0,
+    "11": 1.0,
+    "12": 1.0,
+    "13": 1.0,
+    "14": 1.0,
+    "15": 1.0,
+    "16": 1.0,
+    "17": 1.0,
+    "18": 1.0,
+    "19": 1.0,
+    "20": 1.0,
+    "21": 1.0,
+    "22": 1.0
+  },
+  "gods": [
+    {
+      "id": "database_dbrun",
+      "label": "dbRun()",
+      "degree": 8
+    },
+    {
+      "id": "database_dball",
+      "label": "dbAll()",
+      "degree": 6
+    },
+    {
+      "id": "database_dbget",
+      "label": "dbGet()",
+      "degree": 6
+    },
+    {
+      "id": "database_initdb",
+      "label": "initDB()",
+      "degree": 5
+    },
+    {
+      "id": "database_auditlog",
+      "label": "auditLog()",
+      "degree": 5
+    },
+    {
+      "id": "middleware_auth_requireauth",
+      "label": "requireAuth()",
+      "degree": 5
+    },
+    {
+      "id": "middleware_auth_clearuploadedfiles",
+      "label": "clearUploadedFiles()",
+      "degree": 5
+    },
+    {
+      "id": "database_pool",
+      "label": "pool",
+      "degree": 4
+    },
+    {
+      "id": "database_converttopg",
+      "label": "convertToPg()",
+      "degree": 4
+    },
+    {
+      "id": "middleware_auth_getclientip",
+      "label": "getClientIP()",
+      "degree": 4
+    }
+  ],
+  "surprises": [],
+  "tokens": {
+    "input": 0,
+    "output": 0
+  }
+}
