@@ -22,7 +22,7 @@ async function requireAuth(req, res, next) {
   const token = req.cookies.auth_token;
 
   if (!token) {
-    if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Unauthorised' });
+    if (req.originalUrl.startsWith('/api/')) return res.status(401).json({ error: 'Unauthorised' });
     return res.redirect('/login');
   }
 
@@ -35,27 +35,27 @@ async function requireAuth(req, res, next) {
 
     if (!user) {
       res.clearCookie('auth_token');
-      if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Account not found' });
+      if (req.originalUrl.startsWith('/api/')) return res.status(401).json({ error: 'Account not found' });
       return res.redirect('/login');
     }
 
     // Single session check — kick if another device logged in
     if (decoded.sid && user.active_session !== decoded.sid) {
       res.clearCookie('auth_token');
-      if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Session invalidated. Another device logged in.' });
+      if (req.originalUrl.startsWith('/api/')) return res.status(401).json({ error: 'Session invalidated. Another device logged in.' });
       return res.redirect('/login?msg=' + encodeURIComponent('You were logged out because another device signed in.'));
     }
 
     if (user.status === 'blocked') {
       await clearUploadedFiles(user.id);
       res.clearCookie('auth_token');
-      if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'Account suspended' });
+      if (req.originalUrl.startsWith('/api/')) return res.status(403).json({ error: 'Account suspended' });
       return res.redirect('/login?msg=' + encodeURIComponent('Your account has been suspended. Contact admin.'));
     }
 
     if (user.status !== 'active') {
       res.clearCookie('auth_token');
-      if (req.path.startsWith('/api/')) return res.status(403).json({ error: 'Account not active' });
+      if (req.originalUrl.startsWith('/api/')) return res.status(403).json({ error: 'Account not active' });
       return res.redirect('/login');
     }
 
@@ -64,7 +64,7 @@ async function requireAuth(req, res, next) {
   } catch (err) {
     await clearUploadedFiles();
     res.clearCookie('auth_token');
-    if (req.path.startsWith('/api/')) return res.status(401).json({ error: 'Session expired' });
+    if (req.originalUrl.startsWith('/api/')) return res.status(401).json({ error: 'Session expired' });
     return res.redirect('/login');
   }
 }

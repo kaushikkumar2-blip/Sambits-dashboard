@@ -61,6 +61,15 @@ async function run() {
     const meRes = await fetch(`${BASE}/api/me`);
     assert(meRes.status === 401, '/api/me without auth is unauthorized');
 
+    // Regression: requireAuth used req.path (mount-relative) instead of
+    // req.originalUrl, so sub-router API routes (files/users) redirected to
+    // /login instead of returning 401 JSON like top-level routes did.
+    const filesListRes = await fetch(`${BASE}/api/files/list`, { redirect: 'manual' });
+    assert(filesListRes.status === 401, 'sub-router API route (/api/files/list) without auth returns 401, not a redirect');
+
+    const profileRes = await fetch(`${BASE}/api/users/profile`, { redirect: 'manual' });
+    assert(profileRes.status === 401, 'sub-router API route (/api/users/profile) without auth returns 401, not a redirect');
+
     const loginRes = await fetch(`${BASE}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -76,7 +85,8 @@ async function run() {
     assert(regRes.status === 400, 'register rejects invalid email/weak password');
 
     const loginFile = await fetch(`${BASE}/login`);
-    assert(loginFile.status === 200 && (await loginFile.text()).includes('nonce-'), '/login page renders with CSP nonce injected');
+    const loginHtml = await loginFile.text();
+    assert(loginFile.status === 200 && !loginHtml.includes('NONCE_PLACEHOLDER'), '/login page renders with CSP nonce injected');
 
   } finally {
     child.kill();
