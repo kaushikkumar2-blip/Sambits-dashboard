@@ -80,8 +80,17 @@ function getStorageStatus() {
   return { totalMB, blocked: totalMB >= hardMB, softBlocked: totalMB >= softMB };
 }
 
+// ── Multer error handler (file too large, wrong type, etc.) ──────────────────
+function handleUploadError(err, req, res, next) {
+  if (!err) return next();
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(413).json({ error: `File exceeds the ${MAX_FILE_MB}MB upload limit.` });
+  }
+  return res.status(400).json({ error: err.message || 'Upload failed' });
+}
+
 // ── UPLOAD (all authenticated users) ─────────────────────────────────────────
-router.post('/upload', requireAuth, upload.single('file'), async (req, res) => {
+router.post('/upload', requireAuth, upload.single('file'), handleUploadError, async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file provided' });
 
   const userId    = req.user.id || req.user.dbId;

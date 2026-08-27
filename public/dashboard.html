@@ -4909,7 +4909,7 @@
                 }
             } catch(err) {
                 console.error('readFileAsJSON error:', err);
-                return [];
+                throw err;
             }
         }
 
@@ -5241,11 +5241,11 @@
 
             } catch (error) {
                 console.error("Error processing files:", error);
-                
+
                 // 4. Hide loading UI on error
                 spinner.style.display = 'none';
-                statusText.textContent = 'Error generating report. Check console.';
-                alert("Error processing files. Ensure they are valid Excel/CSV files.");
+                statusText.textContent = 'Error generating report.';
+                alert(error.message || "Error processing files. Ensure they are valid Excel/CSV files.");
             }
         }
 
