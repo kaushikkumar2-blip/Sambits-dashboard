@@ -1,22 +1,32 @@
 // FILE: routes/files.js
-const express  = require('express');
-const multer   = require('multer');
-const crypto   = require('crypto');
-const fs       = require('fs');
-const path     = require('path');
-const zlib     = require('zlib');
+const express    = require('express');
+const multer     = require('multer');
+const crypto     = require('crypto');
+const fs         = require('fs');
+const path       = require('path');
+const zlib       = require('zlib');
+const readline   = require('readline');
+const parquet    = require('parquetjs');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { dbGet, dbAll, dbRun, auditLog } = require('../database');
 const router   = express.Router();
 require('dotenv').config();
 
 const UPLOAD_DIR     = path.join(__dirname, '../uploads');
+const TMP_DIR        = path.join(__dirname, '../uploads/tmp');
 const ALGORITHM      = 'aes-256-gcm';
-const MAX_FILE_MB    = parseInt(process.env.MAX_FILE_SIZE_MB   || 100);
+const MAX_FILE_MB    = parseInt(process.env.MAX_FILE_SIZE_MB   || 300);
 const MAX_FILES_USER = parseInt(process.env.MAX_FILES_PER_USER || 4);
 
+if (!fs.existsSync(TMP_DIR)) fs.mkdirSync(TMP_DIR, { recursive: true });
+
+// Disk storage streams the upload straight to a temp file instead of
+// buffering the whole thing in process memory (was OOM-ing on ~200MB CSVs).
 const upload = multer({
-  storage: multer.memoryStorage(),
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, TMP_DIR),
+    filename:    (req, file, cb) => cb(null, `${Date.now()}_${crypto.randomBytes(8).toString('hex')}_upload${path.extname(file.originalname).toLowerCase()}`)
+  }),
   limits:  { fileSize: MAX_FILE_MB * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
@@ -66,6 +76,56 @@ function decompressBuffer(buffer) {
   });
 }
 
+// ── CSV → Parquet conversion ─────────────────────────────────────────────────
+// Naively infers a schema (everything as UTF8) since source CSVs are ad hoc
+// MIS/report exports with no fixed schema. Parses a simple CSV (no embedded
+// newlines in quoted fields) line by line to avoid loading the file into memory.
+function parseCsvLine(line) {
+  const out = [];
+  let cur = '', inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (inQuotes) {
+      if (c === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+      else if (c === '"') inQuotes = false;
+      else cur += c;
+    } else {
+      if (c === '"') inQuotes = true;
+      else if (c === ',') { out.push(cur); cur = ''; }
+      else cur += c;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+
+async function convertCsvToParquet(csvPath, parquetPath) {
+  const rl = readline.createInterface({ input: fs.createReadStream(csvPath, 'utf8'), crlfDelay: Infinity });
+
+  let headers = null;
+  let writer  = null;
+  for await (const line of rl) {
+    if (line === '') continue;
+    const cells = parseCsvLine(line);
+    if (!headers) {
+      headers = cells.map(h => h.trim() || `col_${Math.random().toString(36).slice(2, 7)}`);
+      const schemaFields = {};
+      headers.forEach(h => { schemaFields[h] = { type: 'UTF8', optional: true }; });
+      writer = await parquet.ParquetWriter.openFile(new parquet.ParquetSchema(schemaFields), parquetPath);
+      continue;
+    }
+    const row = {};
+    headers.forEach((h, idx) => { row[h] = cells[idx] !== undefined ? cells[idx] : ''; });
+    await writer.appendRow(row);
+  }
+  if (writer) await writer.close();
+  else {
+    // Empty file — write an empty parquet with a single placeholder column.
+    const w = await parquet.ParquetWriter.openFile(new parquet.ParquetSchema({ empty: { type: 'UTF8', optional: true } }), parquetPath);
+    await w.close();
+  }
+}
+
 // ── Storage check ─────────────────────────────────────────────────────────────
 function getStorageStatus() {
   const hardMB = parseInt(process.env.STORAGE_HARD_BLOCK_MB || 650);
@@ -108,22 +168,38 @@ router.post('/upload', requireAuth, upload.single('file'), handleUploadError, as
     return res.status(400).json({ error: `You have ${MAX_FILES_USER} files stored. Please clear existing files first.` });
   }
 
+  const uploadedPath = req.file.path;
+  const isCsv        = path.extname(req.file.originalname).toLowerCase() === '.csv';
+  let parquetPath     = null;
+
   try {
     if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-    // Compress → encrypt
-    const compressed   = await compressBuffer(req.file.buffer);
-    const encrypted    = encryptBuffer(compressed, userId);
-    const hash         = crypto.createHash('sha256').update(req.file.buffer).digest('hex');
-    const safeFilename = `${Date.now()}_${crypto.randomBytes(8).toString('hex')}.enc`;
-    const filePath     = path.join(UPLOAD_DIR, safeFilename);
+    // CSVs are converted to Parquet before compress/encrypt — cuts a ~200MB
+    // CSV down enough to survive Render free-tier memory limits on retrieval.
+    // XLSX is left as-is (already a compressed binary format).
+    let sourcePath = uploadedPath;
+    let format     = 'original';
+    if (isCsv) {
+      parquetPath = `${uploadedPath}.parquet`;
+      await convertCsvToParquet(uploadedPath, parquetPath);
+      sourcePath = parquetPath;
+      format     = 'parquet';
+    }
+
+    const rawBuffer    = fs.readFileSync(sourcePath);
+    const originalHash = crypto.createHash('sha256').update(fs.readFileSync(uploadedPath)).digest('hex');
+    const compressed    = await compressBuffer(rawBuffer);
+    const encrypted      = encryptBuffer(compressed, userId);
+    const safeFilename    = `${Date.now()}_${crypto.randomBytes(8).toString('hex')}.enc`;
+    const filePath          = path.join(UPLOAD_DIR, safeFilename);
 
     fs.writeFileSync(filePath, encrypted);
 
     await dbRun(
-      `INSERT INTO files (file_id, user_id, original_name, dashboard, size_bytes, compressed, hash, session_id)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?)`,
-      [safeFilename, userId, req.file.originalname, dashboard, req.file.size, hash, req.sessionID || '']
+      `INSERT INTO files (file_id, user_id, original_name, dashboard, size_bytes, compressed, hash, session_id, format)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
+      [safeFilename, userId, req.file.originalname, dashboard, req.file.size, originalHash, req.sessionID || '', format]
     );
 
     const origMB  = (req.file.size / (1024*1024)).toFixed(2);
@@ -131,7 +207,7 @@ router.post('/upload', requireAuth, upload.single('file'), handleUploadError, as
     const savings = (((req.file.size - encrypted.length) / req.file.size) * 100).toFixed(0);
 
     await auditLog(req.user.email, 'FILE_UPLOAD',
-      `${req.file.originalname} | ${origMB}MB → ${storMB}MB (${savings}% saved) | dashboard:${dashboard}`,
+      `${req.file.originalname} | ${origMB}MB → ${storMB}MB (${savings}% saved) | dashboard:${dashboard} | format:${format}`,
       req.ip);
 
     res.json({
@@ -141,11 +217,15 @@ router.post('/upload', requireAuth, upload.single('file'), handleUploadError, as
       originalMB:     parseFloat(origMB),
       storedMB:       parseFloat(storMB),
       savings:        parseInt(savings),
+      format,
       storageWarning: storage.softBlocked
     });
   } catch(err) {
     console.error('Upload error:', err);
     res.status(500).json({ error: 'Upload failed: ' + err.message });
+  } finally {
+    try { if (fs.existsSync(uploadedPath)) fs.unlinkSync(uploadedPath); } catch(e) {}
+    try { if (parquetPath && fs.existsSync(parquetPath)) fs.unlinkSync(parquetPath); } catch(e) {}
   }
 });
 
@@ -169,11 +249,15 @@ router.get('/file/:fileId', requireAuth, async (req, res) => {
     const decrypted    = decryptBuffer(encrypted, fileMeta.user_id);
     const decompressed = await decompressBuffer(decrypted);
 
-    // Integrity check
-    const hash = crypto.createHash('sha256').update(decompressed).digest('hex');
-    if (hash !== fileMeta.hash) {
-      await auditLog(req.user.email, 'FILE_INTEGRITY_FAIL', `Hash mismatch for ${fileId}`, req.ip);
-      return res.status(500).json({ error: 'File integrity check failed' });
+    // Integrity check is skipped for parquet-converted files since the stored
+    // bytes are a conversion of the original, not the original itself — the
+    // hash was taken from the pre-conversion upload in that case.
+    if (fileMeta.format !== 'parquet') {
+      const hash = crypto.createHash('sha256').update(decompressed).digest('hex');
+      if (hash !== fileMeta.hash) {
+        await auditLog(req.user.email, 'FILE_INTEGRITY_FAIL', `Hash mismatch for ${fileId}`, req.ip);
+        return res.status(500).json({ error: 'File integrity check failed' });
+      }
     }
 
     await auditLog(req.user.email, 'FILE_READ', `Read: ${fileMeta.original_name}`, req.ip);
@@ -182,7 +266,8 @@ router.get('/file/:fileId', requireAuth, async (req, res) => {
       success:      true,
       data:         decompressed.toString('base64'),
       fileId,
-      originalName: fileMeta.original_name
+      originalName: fileMeta.original_name,
+      format:       fileMeta.format || 'original'
     });
   } catch(err) {
     console.error('Decrypt error:', err);

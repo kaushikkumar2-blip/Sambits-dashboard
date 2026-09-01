@@ -6,6 +6,10 @@
     <title>Management Dashboards</title>
     <script nonce="NONCE_PLACEHOLDER" src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script nonce="NONCE_PLACEHOLDER" src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script nonce="NONCE_PLACEHOLDER" type="module">
+        import { parquetReadObjects } from 'https://cdn.jsdelivr.net/npm/hyparquet@1.29.2/+esm';
+        window.__parquetReadObjects = parquetReadObjects;
+    </script>
     
     <style>
         /* ========== Global Styles ========== */
@@ -2143,9 +2147,7 @@
                 const bytes = new Uint8Array(binaryStr.length);
                 for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
 
-                const workbook = window.XLSX.read(bytes, {type: 'array'});
-                const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-                const mapJson = window.XLSX.utils.sheet_to_json(worksheet, {raw: false});
+                const mapJson = await parseRetrievedFile(bytes, fileData.format, null, { raw: false });
 
                 globalEsaMapping = {};
                 mapJson.forEach(row => {
@@ -2396,6 +2398,20 @@
             initializeApp();
         }
 
+        // ── Parse retrieved file bytes into row objects, regardless of whether
+        // the server stored it as Parquet (large CSVs) or left it as XLSX/CSV.
+        async function parseRetrievedFile(bytes, format, readOpts, sheetOpts) {
+            if (format === 'parquet') {
+                if (typeof window.__parquetReadObjects !== 'function') {
+                    throw new Error('Parquet reader not loaded. Please refresh the page.');
+                }
+                return await window.__parquetReadObjects({ file: bytes.buffer });
+            }
+            const workbook  = window.XLSX.read(bytes, Object.assign({ type: 'array' }, readOpts));
+            const worksheet = workbook.Sheets[workbook.SheetNames[0]];
+            return window.XLSX.utils.sheet_to_json(worksheet, sheetOpts);
+        }
+
         // ── Secure upload: send to server, get back decrypted for processing ──
         async function handleSecureFileUpload(e) {
             const file = e.target.files[0];
@@ -2443,10 +2459,8 @@
 
                 document.getElementById('statusText').textContent = 'Processing...';
 
-                // Step 4: Feed into existing XLSX processing (exact same as before)
-                const workbook  = window.XLSX.read(bytes, { type: 'array' });
-                const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-                const jsonData  = window.XLSX.utils.sheet_to_json(worksheet);
+                // Step 4: Parse (Parquet for large converted CSVs, XLSX otherwise)
+                const jsonData = await parseRetrievedFile(bytes, fileData.format);
 
                 rawData = jsonData;
                 processData(jsonData);
@@ -3425,10 +3439,7 @@
                 const bytes = new Uint8Array(binaryStr.length);
                 for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
                 
-                const workbook = window.XLSX.read(bytes, {type: 'array', raw: true});
-                const worksheet = workbook.Sheets[workbook.SheetNames[0]];
-                
-                globalSharedFmRtoRawData = window.XLSX.utils.sheet_to_json(worksheet, {raw: false});
+                globalSharedFmRtoRawData = await parseRetrievedFile(bytes, fileData.format, { raw: true }, { raw: false });
                 
                 document.getElementById('opsLoadingSpinner').style.display = 'none';
                 document.getElementById('rtoLoadingSpinner').style.display = 'none';
@@ -4888,6 +4899,12 @@
                 const binaryStr = atob(fileData.data);
                 const bytes = new Uint8Array(binaryStr.length);
                 for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
+                if (fileData.format === 'parquet') {
+                    if (typeof window.__parquetReadObjects !== 'function') {
+                        throw new Error('Parquet reader not loaded. Please refresh the page.');
+                    }
+                    return await window.__parquetReadObjects({ file: bytes.buffer });
+                }
                 const isCsv = file.name.toLowerCase().endsWith('.csv');
                 if (isCsv) {
                     const text = new TextDecoder().decode(bytes);

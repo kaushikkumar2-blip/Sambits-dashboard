@@ -52,7 +52,10 @@ async function initDB() {
       user_id INTEGER NOT NULL, original_name TEXT NOT NULL,
       dashboard TEXT NOT NULL, size_bytes BIGINT NOT NULL,
       compressed INTEGER NOT NULL DEFAULT 0, hash TEXT NOT NULL,
-      uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, session_id TEXT)`));
+      uploaded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP, session_id TEXT,
+      format TEXT NOT NULL DEFAULT 'original')`));
+
+    await client.query(`ALTER TABLE files ADD COLUMN IF NOT EXISTS format TEXT NOT NULL DEFAULT 'original'`);
 
     await client.query(convertToPg(`CREATE TABLE IF NOT EXISTS audit_log (
       id SERIAL PRIMARY KEY, user_email TEXT,
