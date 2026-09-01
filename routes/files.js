@@ -288,13 +288,15 @@ router.get('/file/:fileId', requireAuth, async (req, res) => {
 
     await auditLog(req.user.email, 'FILE_READ', `Read: ${fileMeta.original_name}`, req.ip);
 
-    res.json({
-      success:      true,
-      data:         decompressed.toString('base64'),
-      fileId,
-      originalName: fileMeta.original_name,
-      format:       fileMeta.format || 'original'
-    });
+    // Sent as raw binary rather than base64-in-JSON: base64 adds ~33% size and
+    // forces the browser to JSON.parse a huge string then manually decode it
+    // byte-by-byte, which hung the tab on large (Parquet-converted) files.
+    // Metadata travels in headers instead of a JSON envelope.
+    res.set('Content-Type', 'application/octet-stream');
+    res.set('X-File-Format', fileMeta.format || 'original');
+    res.set('X-Original-Name', encodeURIComponent(fileMeta.original_name));
+    res.set('Access-Control-Expose-Headers', 'X-File-Format, X-Original-Name');
+    res.send(decompressed);
   } catch(err) {
     console.error('Decrypt error:', err);
     res.status(500).json({ error: 'Failed to decrypt file' });

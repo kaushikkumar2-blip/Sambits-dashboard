@@ -2140,14 +2140,10 @@
                 // Fetch back decrypted
                 const fileRes = await fetch('/api/files/file/' + uploadData.fileId, { credentials: 'include' });
                 if (!fileRes.ok) throw new Error('Failed to retrieve file');
-                const fileData = await fileRes.json();
+                const format = fileRes.headers.get('X-File-Format') || 'original';
+                const bytes  = new Uint8Array(await fileRes.arrayBuffer());
 
-                // Convert base64 to ArrayBuffer
-                const binaryStr = atob(fileData.data);
-                const bytes = new Uint8Array(binaryStr.length);
-                for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
-
-                const mapJson = await parseRetrievedFile(bytes, fileData.format, null, { raw: false });
+                const mapJson = await parseRetrievedFile(bytes, format, null, { raw: false });
 
                 globalEsaMapping = {};
                 mapJson.forEach(row => {
@@ -2465,19 +2461,14 @@
 
                 if (!fileRes.ok) throw new Error('Failed to retrieve file');
 
-                const fileData = await fileRes.json();
-
-                // Step 3: Convert base64 back to ArrayBuffer for XLSX processing
-                const binaryStr = atob(fileData.data);
-                const bytes     = new Uint8Array(binaryStr.length);
-                for (let i = 0; i < binaryStr.length; i++) {
-                    bytes[i] = binaryStr.charCodeAt(i);
-                }
+                // Step 3: Read binary response directly (no base64/JSON overhead)
+                const format = fileRes.headers.get('X-File-Format') || 'original';
+                const bytes  = new Uint8Array(await fileRes.arrayBuffer());
 
                 document.getElementById('statusText').textContent = 'Processing...';
 
                 // Step 4: Parse (Parquet for large converted CSVs, XLSX otherwise)
-                const jsonData = await parseRetrievedFile(bytes, fileData.format);
+                const jsonData = await parseRetrievedFile(bytes, format);
 
                 rawData = jsonData;
                 processData(jsonData);
@@ -3450,13 +3441,10 @@
                 
                 const fileRes = await fetch('/api/files/file/' + uploadData.fileId, { credentials: 'include' });
                 if (!fileRes.ok) throw new Error('Failed to retrieve file');
-                const fileData = await fileRes.json();
-                
-                const binaryStr = atob(fileData.data);
-                const bytes = new Uint8Array(binaryStr.length);
-                for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
-                
-                globalSharedFmRtoRawData = await parseRetrievedFile(bytes, fileData.format, { raw: true }, { raw: false });
+                const format = fileRes.headers.get('X-File-Format') || 'original';
+                const bytes  = new Uint8Array(await fileRes.arrayBuffer());
+
+                globalSharedFmRtoRawData = await parseRetrievedFile(bytes, format, { raw: true }, { raw: false });
                 
                 document.getElementById('opsLoadingSpinner').style.display = 'none';
                 document.getElementById('rtoLoadingSpinner').style.display = 'none';
@@ -4912,11 +4900,9 @@
                 const uploadData = await uploadRes.json();
                 const fileRes = await fetch('/api/files/file/' + uploadData.fileId, { credentials: 'include' });
                 if (!fileRes.ok) throw new Error('Failed to retrieve file');
-                const fileData = await fileRes.json();
-                const binaryStr = atob(fileData.data);
-                const bytes = new Uint8Array(binaryStr.length);
-                for (let i = 0; i < binaryStr.length; i++) bytes[i] = binaryStr.charCodeAt(i);
-                if (fileData.format === 'parquet') {
+                const format = fileRes.headers.get('X-File-Format') || 'original';
+                const bytes  = new Uint8Array(await fileRes.arrayBuffer());
+                if (format === 'parquet') {
                     if (typeof window.__parquetReadObjects !== 'function') {
                         throw new Error('Parquet reader not loaded. Please refresh the page.');
                     }
