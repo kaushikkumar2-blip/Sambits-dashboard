@@ -2130,7 +2130,7 @@
             try {
                 // Upload securely to server
                 const formData = new FormData();
-                formData.append('file', file);
+                await appendFileForUpload(formData, file);
                 formData.append('dashboard', 'mapping');
 
                 const uploadRes = await fetch('/api/files/upload', { method: 'POST', body: formData, credentials: 'include' });
@@ -2412,6 +2412,23 @@
             return window.XLSX.utils.sheet_to_json(worksheet, sheetOpts);
         }
 
+        // ── Gzip a file client-side before upload. Render's proxy caps request
+        // bodies at 100MB regardless of app-level limits, so large CSVs (which
+        // compress well) are shrunk in-browser first via the native
+        // CompressionStream API. Appends the gzipped blob + original name/flag
+        // onto the given FormData under the 'file' field.
+        async function appendFileForUpload(formData, file) {
+            if (typeof CompressionStream === 'undefined' || file.size < 50 * 1024 * 1024) {
+                formData.append('file', file);
+                return;
+            }
+            const gzStream = file.stream().pipeThrough(new CompressionStream('gzip'));
+            const gzBlob   = await new Response(gzStream).blob();
+            formData.append('file', gzBlob, file.name + '.gz');
+            formData.append('wasGzipped', 'true');
+            formData.append('realOriginalName', file.name);
+        }
+
         // ── Secure upload: send to server, get back decrypted for processing ──
         async function handleSecureFileUpload(e) {
             const file = e.target.files[0];
@@ -2424,7 +2441,7 @@
             try {
                 // Step 1: Upload to server (encrypts and stores)
                 const formData = new FormData();
-                formData.append('file', file);
+                await appendFileForUpload(formData, file);
                 formData.append('dashboard', 'escalation');
 
                 const uploadRes = await fetch('/api/files/upload', {
@@ -3421,7 +3438,7 @@
             
             try {
                 const formData = new FormData();
-                formData.append('file', file);
+                await appendFileForUpload(formData, file);
                 formData.append('dashboard', 'shared_ops_rto');
                 
                 const uploadRes = await fetch('/api/files/upload', { method: 'POST', body: formData, credentials: 'include' });
@@ -4888,7 +4905,7 @@
             if (!file) return [];
             try {
                 const formData = new FormData();
-                formData.append('file', file);
+                await appendFileForUpload(formData, file);
                 formData.append('dashboard', 'revenue');
                 const uploadRes = await fetch('/api/files/upload', { method: 'POST', body: formData, credentials: 'include' });
                 if (!uploadRes.ok) { const err = await uploadRes.json(); throw new Error(err.error || 'Upload failed'); }

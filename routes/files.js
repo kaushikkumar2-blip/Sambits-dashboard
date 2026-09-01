@@ -30,7 +30,10 @@ const upload = multer({
   limits:  { fileSize: MAX_FILE_MB * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (['.xls', '.xlsx', '.csv'].includes(ext)) cb(null, true);
+    // .gz is accepted here for client-side pre-gzipped uploads (Render's proxy
+    // caps request bodies at 100MB; large CSVs are gzipped in-browser first).
+    // The real extension is validated below once the upload is decompressed.
+    if (['.xls', '.xlsx', '.csv', '.gz'].includes(ext)) cb(null, true);
     else cb(new Error('Only .xls, .xlsx, and .csv files are allowed'));
   }
 });
@@ -168,12 +171,33 @@ router.post('/upload', requireAuth, upload.single('file'), handleUploadError, as
     return res.status(400).json({ error: `You have ${MAX_FILES_USER} files stored. Please clear existing files first.` });
   }
 
-  const uploadedPath = req.file.path;
-  const isCsv        = path.extname(req.file.originalname).toLowerCase() === '.csv';
+  // Client gzips large files before upload to stay under Render's 100MB proxy
+  // body-size cap. realOriginalName carries the pre-gzip filename/extension.
+  const wasGzipped     = req.body.wasGzipped === 'true';
+  const originalName   = wasGzipped ? (req.body.realOriginalName || req.file.originalname) : req.file.originalname;
+  if (wasGzipped && !['.xls', '.xlsx', '.csv'].includes(path.extname(originalName).toLowerCase())) {
+    fs.unlink(req.file.path, () => {});
+    return res.status(400).json({ error: 'Only .xls, .xlsx, and .csv files are allowed' });
+  }
+
+  let uploadedPath   = req.file.path;
+  const gzUploadPath = req.file.path;
+  const isCsv        = path.extname(originalName).toLowerCase() === '.csv';
   let parquetPath     = null;
 
   try {
     if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+    if (wasGzipped) {
+      uploadedPath = `${gzUploadPath}.decompressed`;
+      await new Promise((resolve, reject) => {
+        fs.createReadStream(gzUploadPath)
+          .pipe(zlib.createGunzip())
+          .pipe(fs.createWriteStream(uploadedPath))
+          .on('finish', resolve)
+          .on('error', reject);
+      });
+    }
 
     // CSVs are converted to Parquet before compress/encrypt — cuts a ~200MB
     // CSV down enough to survive Render free-tier memory limits on retrieval.
@@ -189,6 +213,7 @@ router.post('/upload', requireAuth, upload.single('file'), handleUploadError, as
 
     const rawBuffer    = fs.readFileSync(sourcePath);
     const originalHash = crypto.createHash('sha256').update(fs.readFileSync(uploadedPath)).digest('hex');
+    const originalSize = fs.statSync(uploadedPath).size;
     const compressed    = await compressBuffer(rawBuffer);
     const encrypted      = encryptBuffer(compressed, userId);
     const safeFilename    = `${Date.now()}_${crypto.randomBytes(8).toString('hex')}.enc`;
@@ -199,21 +224,21 @@ router.post('/upload', requireAuth, upload.single('file'), handleUploadError, as
     await dbRun(
       `INSERT INTO files (file_id, user_id, original_name, dashboard, size_bytes, compressed, hash, session_id, format)
        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-      [safeFilename, userId, req.file.originalname, dashboard, req.file.size, originalHash, req.sessionID || '', format]
+      [safeFilename, userId, originalName, dashboard, originalSize, originalHash, req.sessionID || '', format]
     );
 
-    const origMB  = (req.file.size / (1024*1024)).toFixed(2);
+    const origMB  = (originalSize / (1024*1024)).toFixed(2);
     const storMB  = (encrypted.length / (1024*1024)).toFixed(2);
-    const savings = (((req.file.size - encrypted.length) / req.file.size) * 100).toFixed(0);
+    const savings = (((originalSize - encrypted.length) / originalSize) * 100).toFixed(0);
 
     await auditLog(req.user.email, 'FILE_UPLOAD',
-      `${req.file.originalname} | ${origMB}MB → ${storMB}MB (${savings}% saved) | dashboard:${dashboard} | format:${format}`,
+      `${originalName} | ${origMB}MB → ${storMB}MB (${savings}% saved) | dashboard:${dashboard} | format:${format}`,
       req.ip);
 
     res.json({
       success:        true,
       fileId:         safeFilename,
-      originalName:   req.file.originalname,
+      originalName,
       originalMB:     parseFloat(origMB),
       storedMB:       parseFloat(storMB),
       savings:        parseInt(savings),
@@ -224,7 +249,8 @@ router.post('/upload', requireAuth, upload.single('file'), handleUploadError, as
     console.error('Upload error:', err);
     res.status(500).json({ error: 'Upload failed: ' + err.message });
   } finally {
-    try { if (fs.existsSync(uploadedPath)) fs.unlinkSync(uploadedPath); } catch(e) {}
+    try { if (fs.existsSync(gzUploadPath)) fs.unlinkSync(gzUploadPath); } catch(e) {}
+    try { if (wasGzipped && fs.existsSync(uploadedPath)) fs.unlinkSync(uploadedPath); } catch(e) {}
     try { if (parquetPath && fs.existsSync(parquetPath)) fs.unlinkSync(parquetPath); } catch(e) {}
   }
 });
