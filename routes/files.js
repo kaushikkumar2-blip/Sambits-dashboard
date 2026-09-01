@@ -113,7 +113,10 @@ async function convertCsvToParquet(csvPath, parquetPath) {
     if (!headers) {
       headers = cells.map(h => h.trim() || `col_${Math.random().toString(36).slice(2, 7)}`);
       const schemaFields = {};
-      headers.forEach(h => { schemaFields[h] = { type: 'UTF8', optional: true }; });
+      // SNAPPY, not GZIP: parquetjs defaults to UNCOMPRESSED (which made the
+      // "compressed" file bigger than the source CSV on real data), and
+      // hyparquet (the browser-side reader) has no GZIP codec support at all.
+      headers.forEach(h => { schemaFields[h] = { type: 'UTF8', optional: true, compression: 'SNAPPY' }; });
       writer = await parquet.ParquetWriter.openFile(new parquet.ParquetSchema(schemaFields), parquetPath);
       continue;
     }
